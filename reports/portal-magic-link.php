@@ -304,6 +304,27 @@ class DT_Contact_Portal_Magic_Link extends DT_Magic_Url_Base {
     }
 
 
+    /** Whether the portal contact coaches the group; only a plain string of digits is accepted. */
+    private function _contact_coaches_group( $group_id, $contact_id ) {
+        if ( ! is_scalar( $group_id ) || ! ctype_digit( (string) $group_id ) ) {
+            return false;
+        }
+        $group_id = (int) $group_id;
+        if ( $group_id <= 0 ) {
+            return false;
+        }
+        $group = DT_Posts::get_post( 'groups', $group_id, true, false );
+        if ( empty( $group ) || is_wp_error( $group ) || empty( $group['coaches'] ) ) {
+            return false;
+        }
+        foreach ( $group['coaches'] as $coach ) {
+            if ( (int) $coach['ID'] === (int) $contact_id ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function update_record( WP_REST_Request $request ) {
         $params = $request->get_params();
         if ( ! isset( $params['parts'], $params['action'] ) ) {
@@ -344,7 +365,8 @@ class DT_Contact_Portal_Magic_Link extends DT_Magic_Url_Base {
                     ],
                 ];
 
-                if ( 'domenu-0' !== $parent_id && is_numeric( $parent_id ) ) {
+                // Link under the parent only when the portal contact coaches it.
+                if ( 'domenu-0' !== $parent_id && is_numeric( $parent_id ) && $this->_contact_coaches_group( $parent_id, $post_id ) ) {
                     $fields["parent_groups"] = [
                         "values" => [
                             [ "value" => $parent_id ]
@@ -371,6 +393,9 @@ class DT_Contact_Portal_Magic_Link extends DT_Magic_Url_Base {
 
             case 'onItemRemoved':
                 dt_write_log('onItemRemoved');
+                if ( ! $this->_contact_coaches_group( $params['data']['id'] ?? 0, $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
                 $deleted_post = Disciple_Tools_Posts::delete_post( 'groups', $params['data']['id'], false );
                 if ( ! is_wp_error( $deleted_post ) ) {
                     return true;
@@ -383,6 +408,16 @@ class DT_Contact_Portal_Magic_Link extends DT_Magic_Url_Base {
                 if( ! isset( $params['data']['new_parent'], $params['data']['self'], $params['data']['previous_parent'] ) ) {
                     dt_write_log('Defaults not found');
                     return false;
+                }
+
+                // 'domenu-0' (the UI root) is allowed as a parent.
+                if ( ! $this->_contact_coaches_group( $params['data']['self'], $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
+                foreach ( [ $params['data']['new_parent'], $params['data']['previous_parent'] ] as $drop_target ) {
+                    if ( 'domenu-0' !== $drop_target && ! $this->_contact_coaches_group( $drop_target, $params['parts']['post_id'] ) ) {
+                        return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                    }
                 }
 
                 global $wpdb;
@@ -433,29 +468,44 @@ class DT_Contact_Portal_Magic_Link extends DT_Magic_Url_Base {
             case 'update_group_title':
                 $post_id = $params['data']['post_id'];
                 $new_value = $params['data']['new_value'];
+                if ( ! $this->_contact_coaches_group( $post_id, $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
 
                 return DT_Posts::update_post('groups', $post_id, [ 'title' => trim( $new_value ) ], false, false );
 
             case 'update_group_member_count':
                 $post_id = $params['data']['post_id'];
                 $new_value = $params['data']['new_value'];
+                if ( ! $this->_contact_coaches_group( $post_id, $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
 
                 return DT_Posts::update_post('groups', $post_id, [ 'member_count' => trim( $new_value ) ], false, false );
 
             case 'update_group_type':
                 $post_id = $params['data']['post_id'];
                 $new_value = $params['data']['new_value'];
+                if ( ! $this->_contact_coaches_group( $post_id, $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
 
                 return DT_Posts::update_post('groups', $post_id, [ 'group_type' => trim( $new_value ) ], false, false );
 
             case 'update_group_location':
                 $post_id = $params['data']['post_id'];
                 $location_data = $params['data']['location_data'];
+                if ( ! $this->_contact_coaches_group( $post_id, $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
 
                 return DT_Posts::update_post('groups', $post_id, $location_data, false, false );
 
             case 'delete_group_location':
                 $post_id = $params['data']['post_id'];
+                if ( ! $this->_contact_coaches_group( $post_id, $params['parts']['post_id'] ) ) {
+                    return new WP_Error( __METHOD__, 'Not authorized for this group', [ 'status' => 403 ] );
+                }
                 delete_post_meta( $post_id, 'location_grid' );
                 delete_post_meta( $post_id, 'location_grid_meta' );
                 return Location_Grid_Meta::delete_location_grid_meta( $post_id, 'all', 0 );
