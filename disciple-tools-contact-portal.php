@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name: Disciple.Tools - Contact Portal
+ * Plugin Name: DEPRECATED - Disciple.Tools - Contact Portal
  * Plugin URI: https://github.com/DiscipleTools/disciple-tools-contact-portal
- * Description: Disciple Tools - Contact Portal is intended to help developers and integrator jumpstart their extension of the Disciple Tools system.
+ * Description: DELETE ME - I'm a deprecated plugin
  * Text Domain: disciple-tools-contact-portal
  * Domain Path: /languages
  * Version:  0.1
@@ -56,7 +56,7 @@ function dt_contact_portal() {
     return DT_Contact_Portal::instance();
 
 }
-add_action( 'after_setup_theme', 'dt_contact_portal', 20 );
+//add_action( 'after_setup_theme', 'dt_contact_portal', 20 );
 
 /**
  * Singleton class for setting up the plugin.
